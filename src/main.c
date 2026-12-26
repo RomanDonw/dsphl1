@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <string.h>
+#include <limits.h>
+#include <stdlib.h>
 
 const unsigned short dspmodule_requiredAPIversion = 5;
 
@@ -39,6 +41,25 @@ static struct
     void *inleft, *inright, *outleft, *outright;
 } ports;
 
+static struct
+{
+    float lowpass, mod;
+    float rvbsize, rvbfeedback, rvblp;
+    float dlyduration, dlyfeedback, dlylp;
+    float stedelay;
+} dspopts;
+
+#define MAX_MONO_DELAY 0.4
+#define MAX_REVERB_DELAY 0.1
+#define REVERB_XFADE 32
+#define MAX_STEREO_DELAY 0.1
+
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+
+static char dly_init(dly_t *dly, float delay);
+static void dly_free(dly_t *dly);
+
 DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPModuleStartupFunctionOptions * restrict opts)
 {
     if (!(ports.inleft = lapi->addport("inleft", NULL, DSPPortDirection_Input, 0)))
@@ -53,6 +74,16 @@ DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPMod
 
     sxmod1cur = sxmod1 = 350 * (idsp_dma_speed / 11025);
     sxmod2cur = sxmod2 = 450 * (idsp_dma_speed / 11025);
+
+    // check new delay val.
+    {
+        float delay = MIN(dspopts.dlyduration, MAX_MONO_DELAY);
+        monodly.duration = (int)(delay * idsp_dma_speed) << sxhires;
+        monodly.outptr = monodly.maxqueuesamples - monodly.duration;
+        
+        monodly.lp = false;//sxdly_lp.value
+        monodly.feedback = 255 * dspopts.dlyfeedback;
+    }
 
     opts->sysname = "dsphl1";
     opts->dispname = "Half-Life DSP";
@@ -70,5 +101,61 @@ DSPModuleReturnCode dspmodule_process(const DSPLoaderAPI * restrict lapi, DSPMod
     const float *inright = lapi->getportbuffer(ports.inright, opts->duration);
 
     frame_t frames[opts->duration];
-    
+    for (unsigned long i = 0; i < opts->duration; i++)
+    {
+        frames[i].left = (inleft ? inleft[i] : 0) * (USHRT_MAX) + SHRT_MIN;
+        frames[i].right = (inright ? inright[i] : 0) * (USHRT_MAX) + SHRT_MIN;
+    }
+
+    return DSPModuleReturnCode_Continue;
+}
+
+static char dly_init(dly_t *dly, float delay, int duration)
+{
+    dly_free(dly);
+
+    dly->maxqueuesamples = ((int)(delay * idsp_dma_speed) << sxhires) + 1;
+    if (!(dly->line = malloc(dly->maxqueuesamples * sizeof(int)))) return 1;
+    memset(dly->line, 0, dly->maxqueuesamples * sizeof(int));
+    dly->xfade = 0;
+
+    dly->mod = dly->modcur = 0;
+    dly->lp = true;
+    dly->lp0 = dly->lp1 = dly->lp2 = 0;
+
+    dly->inptr = 0;
+    if (duration > 0) dly->duration = duration; // auxiliary code.
+    dly->outptr = dly->maxqueuesamples - dly->duration;
+    return 0;
+}
+
+static void dly_free(dly_t *dly)
+{
+    free(dly->line);
+    dly->line = NULL;
+}
+
+static void dly_movepointer(dly_t *dly)
+{
+    if (++dly->inptr >= dly->maxqueuesamples) dly->inptr = 0;
+    if (++dly->outptr >= dly->maxqueuesamples) dly->outptr = 0;
+}
+
+static char dly_checknewdelayval(void)
+{
+    float delay = dspopts.dlyduration;
+    if (delay == 0) dly_free(&monodly);
+    else
+    {
+        delay = MIN(delay, MAX_MONO_DELAY);
+        monodly.duration = (int)(delay * idsp_dma_speed) << sxhires;
+        if (monodly.line)
+        {
+            memset(monodly.line, 0, monodly.maxqueuesamples * sizeof(int));
+            monodly.lp0 = monodly.lp1 = monodly.lp2 = 0;
+        }
+        else dly_init(&monodly, MAX_MONO_DELAY, -1);
+
+        if (!monodly.duration) dly_free(&monodly);
+    }
 }
