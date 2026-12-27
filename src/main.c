@@ -124,15 +124,6 @@ DSPModuleReturnCode dspmodule_process(const DSPLoaderAPI * restrict lapi, DSPMod
     const float *inleft = lapi->getportbuffer(ports.inleft, opts->duration);
     const float *inright = lapi->getportbuffer(ports.inright, opts->duration);
 
-    #if 0
-    porta frames[opts->duration];
-    for (unsigned long i = 0; i < opts->duration; i++)
-    {
-        frames[i].left = (inleft ? inleft[i] : 0) * (USHRT_MAX) + SHRT_MIN;
-        frames[i].right = (inright ? inright[i] : 0) * (USHRT_MAX) + SHRT_MIN;
-    }
-    #endif
-
     portable_samplepair_t buff[opts->duration];
     for (unsigned long i = 0; i < opts->duration; i++)
     {
