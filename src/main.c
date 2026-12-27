@@ -59,10 +59,7 @@ static void dly_free(dly_t *dly);
 
 #endif
 
-static struct
-{
-    void *inleft, *inright, *outleft, *outright;
-} ports;
+static void *inleftport, *inrightport, *outleftport, *outrightport;
 
 DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPModuleStartupFunctionOptions * restrict opts)
 {
@@ -80,14 +77,14 @@ DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPMod
             break;
     }
 
-    if (!(ports.inleft = lapi->addport("inleft", NULL, DSPPortDirection_Input, 0)))
+    if (!(inleftport = lapi->addport("inleft", NULL, DSPPortDirection_Input, 0)))
     { lapi->log(DSPLogLevel_Fatal, "failed creating input left port"); return DSPModuleReturnCode_Stop; }
-    if (!(ports.inright = lapi->addport("inright", NULL, DSPPortDirection_Input, 0)))
+    if (!(inrightport = lapi->addport("inright", NULL, DSPPortDirection_Input, 0)))
     { lapi->log(DSPLogLevel_Fatal, "failed creating input right port"); return DSPModuleReturnCode_Stop; }
 
-    if (!(ports.outleft = lapi->addport("outleft", NULL, DSPPortDirection_Output, 0)))
+    if (!(outleftport = lapi->addport("outleft", NULL, DSPPortDirection_Output, 0)))
     { lapi->log(DSPLogLevel_Fatal, "failed creating output left port"); return DSPModuleReturnCode_Stop; }
-    if (!(ports.outright = lapi->addport("outright", NULL, DSPPortDirection_Output, 0)))
+    if (!(outrightport = lapi->addport("outright", NULL, DSPPortDirection_Output, 0)))
     { lapi->log(DSPLogLevel_Fatal, "failed creating output right port"); return DSPModuleReturnCode_Stop; }
 
     #if 0
@@ -117,12 +114,12 @@ DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPMod
 
 DSPModuleReturnCode dspmodule_process(const DSPLoaderAPI * restrict lapi, DSPModuleProcessFunctionOptions * restrict opts)
 {
-    float *outleft = lapi->getportbuffer(ports.outleft, opts->duration);
-    float *outright = lapi->getportbuffer(ports.outright, opts->duration);
+    float *outleft = lapi->getportbuffer(outleftport, opts->duration);
+    float *outright = lapi->getportbuffer(outrightport, opts->duration);
     if (!outleft && !outright) return DSPModuleReturnCode_Continue;
 
-    const float *inleft = lapi->getportbuffer(ports.inleft, opts->duration);
-    const float *inright = lapi->getportbuffer(ports.inright, opts->duration);
+    const float *inleft = lapi->getportbuffer(inleftport, opts->duration);
+    const float *inright = lapi->getportbuffer(inrightport, opts->duration);
 
     portable_samplepair_t buff[opts->duration];
     for (unsigned long i = 0; i < opts->duration; i++)
