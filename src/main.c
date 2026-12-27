@@ -5,6 +5,8 @@
 #include <string.h>
 #include <limits.h>
 #include <stdlib.h>
+#include <getopt.h>
+#include <stdio.h>
 
 #include "dsp.h"
 
@@ -68,6 +70,19 @@ static struct
 
 DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPModuleStartupFunctionOptions * restrict opts)
 {
+    unsigned char preset = 0;
+    for (int p; (p = getopt(opts->argc, opts->argv, "p:")) != -1;) switch (p)
+    {
+        case 'p':
+            if (sscanf(optarg, "%hhu", &preset) < 1)
+            { lapi->log(DSPLogLevel_Fatal, "failed parsing option -p"); return DSPModuleReturnCode_Stop; }
+            if (preset > 29)
+            {
+                lapi->log(DSPLogLevel_Fatal, "preset index must be in range [0 .. 29] inclusive, got %hhu", preset);
+                return DSPModuleReturnCode_Stop;
+            }
+            break;
+    }
 
     if (!(ports.inleft = lapi->addport("inleft", NULL, DSPPortDirection_Input, 0)))
     { lapi->log(DSPLogLevel_Fatal, "failed creating input left port"); return DSPModuleReturnCode_Stop; }
@@ -95,7 +110,10 @@ DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPMod
     #endif
 
     SX_Init();
+    room_type.value = preset;
+    room_type.changed = true;
 
+    lapi->log(DSPLogLevel_Info, "preset index: %hhu", preset);
     opts->sysname = "dsphl1";
     opts->dispname = "Half-Life DSP";
     opts->forcerate = 48000;
@@ -129,30 +147,8 @@ DSPModuleReturnCode dspmodule_process(const DSPLoaderAPI * restrict lapi, DSPMod
         buff[i].right = (inright ? inright[i] : 0) * SHRT_MAX;
     }
 
-    double time = opts->nsectime / (double)1000000000;
-    static double starttime = -1;
-    if (starttime < 0) starttime = time;
-    double worktime = time - starttime;
-
-    static bool presettoggled = false;
-    if (!presettoggled && worktime > 10)
-    {
-        presettoggled = true;
-        room_type.value = 19;
-        room_type.changed = true;
-        lapi->log(DSPLogLevel_Info, "room_type changed");
-    }
-
     if (SX_RoomFX(buff, opts->duration))
     { lapi->log(DSPLogLevel_Fatal, "SX_RoomFX error"); return DSPModuleReturnCode_Stop; }
-
-    static bool statprinted = false;
-    if (!statprinted && presettoggled)
-    {
-        statprinted = true;
-        lapi->log(DSPLogLevel_Info, "sx_mod: %f\nsxmod_lowpass: %f\nsxdly_delay: %f\nsxdly_feedback: %f\n",
-            sxmod_mod, sxmod_lowpass, sxdly_delay, sxdly_feedback);
-    }
 
     for (unsigned long i = 0; i < opts->duration; i++)
     {
