@@ -1,10 +1,6 @@
 #include "dspmodule.h"
 
-#include <stddef.h>
-#include <stdbool.h>
-#include <string.h>
 #include <limits.h>
-#include <stdlib.h>
 #include <getopt.h>
 #include <stdio.h>
 
@@ -155,6 +151,7 @@ DSPModuleReturnCode dspmodule_process(const DSPLoaderAPI * restrict lapi, DSPMod
 
     return DSPModuleReturnCode_Continue;
 }
+
 #if 0
 static char dly_init(dly_t *dly, float delay, int duration)
 {
