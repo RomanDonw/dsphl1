@@ -116,14 +116,11 @@ DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPMod
     lapi->log(DSPLogLevel_Info, "preset index: %hhu", preset);
     opts->sysname = "dsphl1";
     opts->dispname = "Half-Life DSP";
-    opts->forcerate = 48000;
     return DSPModuleReturnCode_Continue;
 }
 
 DSPModuleReturnCode dspmodule_process(const DSPLoaderAPI * restrict lapi, DSPModuleProcessFunctionOptions * restrict opts)
 {
-    if (opts->rate != 48000) { lapi->log(DSPLogLevel_Fatal, "incomatible rate"); return DSPModuleReturnCode_Stop; }
-
     float *outleft = lapi->getportbuffer(ports.outleft, opts->duration);
     float *outright = lapi->getportbuffer(ports.outright, opts->duration);
     if (!outleft && !outright) return DSPModuleReturnCode_Continue;
