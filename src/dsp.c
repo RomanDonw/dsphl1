@@ -289,12 +289,12 @@ DLY_Init
 Initialize dly
 ===========
 */
-static void DLY_Init( dly_t *cur, float delay )
+static char DLY_Init( dly_t *cur, float delay )
 {
 	DLY_Free( cur ); // free dly if it's allocated
 
 	cur->cdelaysamplesmax = ((int)(delay * idsp_dma_speed) << sxhires) + 1;
-	cur->lpdelayline = malloc(cur->cdelaysamplesmax * sizeof( int ));
+	if (!(cur->lpdelayline = malloc(cur->cdelaysamplesmax * sizeof( int )))) return 1;
 	memset(cur->lpdelayline, 0, cur->cdelaysamplesmax * sizeof( int ));
 	cur->xfade = 0;
 
@@ -307,6 +307,8 @@ static void DLY_Init( dly_t *cur, float delay )
 
 	cur->idelayinput = 0;
 	cur->idelayoutput = cur->cdelaysamplesmax - cur->delaysamples; // NOTE: delaysamples must be set!!!
+
+	return 0;
 }
 
 /*
@@ -332,13 +334,13 @@ DLY_CheckNewStereoDelayVal
 Update stereo processor settings if we are in new room
 =============
 */
-static void DLY_CheckNewStereoDelayVal( void )
+static char DLY_CheckNewStereoDelayVal( void )
 {
 	dly_t *dly = &stereodly;
 	float delay = sxste_delay.value;
 
 	if( !sxste_delay.changed)
-		return;
+		return 0;
 
 	if( delay == 0 )
 	{
@@ -355,7 +357,8 @@ static void DLY_CheckNewStereoDelayVal( void )
 		if( !dly->lpdelayline )
 		{
 			dly->delaysamples = samples;
-			DLY_Init( dly, MAX_STEREO_DELAY );
+			char res = DLY_Init( dly, MAX_STEREO_DELAY );
+			if (res) return res;
 		}
 
 		if( dly->delaysamples != samples )
@@ -371,6 +374,8 @@ static void DLY_CheckNewStereoDelayVal( void )
 		if( dly->delaysamples == 0 )
 			DLY_Free( dly );
 	}
+
+	return 0;
 }
 
 /*
@@ -445,7 +450,7 @@ DLY_CheckNewDelayVal
 Update delay processor settings if we are in new room
 =============
 */
-static void DLY_CheckNewDelayVal( void )
+static char DLY_CheckNewDelayVal( void )
 {
 	dly_t *dly = &monodly;
 	float delay = sxdly_delay.value;
@@ -463,7 +468,10 @@ static void DLY_CheckNewDelayVal( void )
 
 			// init dly
 			if( !dly->lpdelayline )
-				DLY_Init( dly, MAX_MONO_DELAY );
+			{
+				char res = DLY_Init( dly, MAX_MONO_DELAY );
+				if (res) return res;
+			}
 
 			if( dly->lpdelayline )
 			{
@@ -482,6 +490,8 @@ static void DLY_CheckNewDelayVal( void )
 
 	dly->lp = sxdly_lp.value;
 	dly->delayfeedback = 255 * sxdly_feedback.value;
+
+	return 0;
 }
 
 /*
@@ -540,7 +550,7 @@ RVB_SetUpDly
 Set up dly for reverb
 ===========
 */
-static void RVB_SetUpDly( dly_t *dly, float delay, int kmod )
+static char RVB_SetUpDly( dly_t *dly, float delay, int kmod )
 {
 	int	samples;
 
@@ -550,7 +560,8 @@ static void RVB_SetUpDly( dly_t *dly, float delay, int kmod )
 	if( !dly->lpdelayline )
 	{
 		dly->delaysamples = samples;
-		DLY_Init( dly, MAX_REVERB_DELAY );
+		char res = DLY_Init( dly, MAX_REVERB_DELAY );
+		if (res) return res;
 	}
 
 	dly->modcur = dly->mod = (int)(kmod * idsp_dma_speed / 11025) << sxhires;
@@ -567,6 +578,7 @@ static void RVB_SetUpDly( dly_t *dly, float delay, int kmod )
 	if( !dly->delaysamples )
 		DLY_Free( dly );
 
+	return 0;
 }
 
 /*
@@ -576,7 +588,7 @@ RVB_CheckNewReverbVal
 Update reverb settings if we are in new room
 ===========
 */
-static void RVB_CheckNewReverbVal( void )
+static char RVB_CheckNewReverbVal( void )
 {
 	dly_t *dly1 = &reverbdly[0];
 	dly_t *dly2 = &reverbdly[1];
@@ -591,13 +603,17 @@ static void RVB_CheckNewReverbVal( void )
 		}
 		else
 		{
-			RVB_SetUpDly( dly1, delay, 500 );
-			RVB_SetUpDly( dly2, delay * 0.71f, 700 );
+			char res = RVB_SetUpDly( dly1, delay, 500 );
+			if (res) return res;
+
+			if (res = RVB_SetUpDly( dly2, delay * 0.71f, 700 )) { DLY_Free(dly1); return res; }
 		}
 	}
 
 	dly1->lp = dly2->lp = sxrvb_lp.value;
 	dly1->delayfeedback = dly2->delayfeedback = (int)(255 * sxrvb_feedback.value);
+
+	return 0;
 }
 
 /*
@@ -777,7 +793,7 @@ static void RVB_DoAMod( portable_samplepair_t *paint, int count )
 	}
 }
 
-static void SX_CheckPresets( void )
+static char SX_CheckPresets( void )
 {
 	if( dsp_coeff_table.changed)
 	{
@@ -811,13 +827,12 @@ static void SX_CheckPresets( void )
 	}
 
 	if( idsp_room == room_typeprev && idsp_room == 0 )
-		return;
+		return 0;
 
 	if( idsp_room != room_typeprev )
 	{
 		const sx_preset_t *cur = &ptable[idsp_room];
 
-		/**/
 		Cvar_DirectSetValue( &sxmod_lowpass, cur->room_lp );
 		Cvar_DirectSetValue( &sxmod_mod, cur->room_mod );
 		Cvar_DirectSetValue( &sxrvb_size, cur->room_size );
@@ -831,13 +846,16 @@ static void SX_CheckPresets( void )
 
 	room_typeprev = idsp_room;
 
-	RVB_CheckNewReverbVal( );
-	DLY_CheckNewDelayVal( );
-	DLY_CheckNewStereoDelayVal();
+	char res = RVB_CheckNewReverbVal( );
+	if (res) return res;
+	if (res = DLY_CheckNewDelayVal( )) return res;
+	if (res = DLY_CheckNewStereoDelayVal()) return res;
 
 	sxrvb_size.changed = false;
 	sxdly_delay.changed = false;
 	sxste_delay.changed = false;
+
+	return 0;
 }
 
 /*
@@ -848,17 +866,19 @@ SX_RoomFX
 ===========
 */
 
-void SX_RoomFX( portable_samplepair_t *paint, int num_samples )
+char SX_RoomFX( portable_samplepair_t *paint, int num_samples )
 {
-	if( room_off.value || !num_samples )
-		return;
+	if( room_off.value || !num_samples ) return 0;
 
-	SX_CheckPresets();
+	char res = SX_CheckPresets();
+	if (res) return res;
 
 	RVB_DoAMod( paint, num_samples );
 	RVB_DoReverb( paint, num_samples );
 	DLY_DoDelay( paint, num_samples );
 	DLY_DoStereoDelay( paint, num_samples );
+
+	return 0;
 }
 
 /*

@@ -68,8 +68,6 @@ static struct
 
 DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPModuleStartupFunctionOptions * restrict opts)
 {
-    SX_Init();
-    //SX_ClearState();
 
     if (!(ports.inleft = lapi->addport("inleft", NULL, DSPPortDirection_Input, 0)))
     { lapi->log(DSPLogLevel_Fatal, "failed creating input left port"); return DSPModuleReturnCode_Stop; }
@@ -95,6 +93,8 @@ DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPMod
         monodly.feedback = 255 * dspopts.dlyfeedback;
     }
     #endif
+
+    SX_Init();
 
     opts->sysname = "dsphl1";
     opts->dispname = "Half-Life DSP";
@@ -143,7 +143,8 @@ DSPModuleReturnCode dspmodule_process(const DSPLoaderAPI * restrict lapi, DSPMod
         lapi->log(DSPLogLevel_Info, "room_type changed");
     }
 
-    SX_RoomFX(buff, opts->duration);
+    if (SX_RoomFX(buff, opts->duration))
+    { lapi->log(DSPLogLevel_Fatal, "SX_RoomFX error"); return DSPModuleReturnCode_Stop; }
 
     static bool statprinted = false;
     if (!statprinted && presettoggled)

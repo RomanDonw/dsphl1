@@ -20,7 +20,7 @@ extern convar_t sxdly_lp, sxdly_feedback, sxdly_delay;
 
 void SX_Init( void );
 void SX_Free( void );
-void SX_RoomFX( portable_samplepair_t *paint, int num_samples );
+char SX_RoomFX( portable_samplepair_t *paint, int num_samples );
 void SX_ClearState( void );
 
 #endif
