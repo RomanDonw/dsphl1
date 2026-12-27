@@ -28,7 +28,7 @@
 #include <string.h>
 
 #define Q_min(a, b) ((a) < (b) ? (a) : (b))
-#define RNDLONG(min, max) ((rand() % ((max) - (min) + 1)) + (min))
+#define RNDLONG(min, max) ((((long)rand()) % (((long)max) - ((long)min) + 1)) + ((long)min))
 
 #define bound(min, x, max) ((x) > (max) ? (max) : ((x) < (min) ? (min) : (x)))
 #define CLIP16(x) (bound(SHRT_MIN + 8, (x), SHRT_MAX - 8))
@@ -160,10 +160,10 @@ static const sx_preset_t *ptable = rgsxpre;
 
 convar_t room_type = {0, false};
 
-static convar_t room_off = {0, false}, dsp_coeff_table = {0, false}, roomwater_type = {14, false}, hisound = {2, false};
-static convar_t sxmod_mod = {0, false}, sxmod_lowpass = {0, false};
-static convar_t sxste_delay = {0, false}, sxrvb_lp = {1, false}, sxrvb_feedback = {0, false}, sxrvb_size = {0, false};
-static convar_t sxdly_lp = {1, false}, sxdly_feedback = {0.2, false}, sxdly_delay = {0.8, false};
+convar_t room_off = {0, false}, dsp_coeff_table = {0, false}, roomwater_type = {14, false}, hisound = {2, false};
+convar_t sxmod_mod = {0, false}, sxmod_lowpass = {0, false};
+convar_t sxste_delay = {0, false}, sxrvb_lp = {1, false}, sxrvb_feedback = {0, false}, sxrvb_size = {0, false};
+convar_t sxdly_lp = {1, false}, sxdly_feedback = {0.2, false}, sxdly_delay = {0.8, false};
 
 static int			idsp_dma_speed;
 static int			idsp_room;
@@ -182,7 +182,8 @@ static dly_t stereodly;
 
 static int			rgsxlp[MAXLP];
 
-#define Cvar_DirectSetValue(ptr, _value) ((ptr)->value = (_value))
+static inline void Cvar_DirectSetValue(convar_t *ptr, float value)
+{ ptr->value = value; ptr->changed = true; }
 
 //static void SX_Profiling_f( void );
 
@@ -221,10 +222,30 @@ void SX_Init( void )
 	sxamodr = sxamodl = sxamodrt = sxamodlt = 255;
 	idsp_dma_speed = 11025;
 
+	hisound.changed = true;
 	sxhires = 2;
 
 	sxmod1cur = sxmod1 = 350 * ( idsp_dma_speed / 11025 );
 	sxmod2cur = sxmod2 = 450 * ( idsp_dma_speed / 11025 );
+
+	room_off.changed = true;
+	dsp_coeff_table.changed = true;
+
+	roomwater_type.changed = true;
+	room_type.changed = true;
+
+	sxmod_lowpass.changed = true;
+	sxmod_mod.changed = true;
+
+	sxrvb_size.changed = true;
+	sxrvb_feedback.changed = true;
+	sxrvb_lp.changed = true;
+
+	sxdly_delay.changed = true;
+	sxdly_feedback.changed = true;
+	sxdly_lp.changed = true;
+
+	sxste_delay.changed = true;
 
 	SX_ReloadRoomFX();
 }
@@ -785,7 +806,7 @@ static void SX_CheckPresets( void )
 
 	if( hisound.changed)
 	{
-		sxhires = hisound.value;
+		sxhires = bound(0, (int)hisound.value, 3);
 		hisound.changed = false;
 	}
 
