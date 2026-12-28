@@ -4,26 +4,16 @@
 #include <getopt.h>
 #include <stdio.h>
 
-#include "dsp.h"
+#ifdef USE_NEW_DSP
+    #include "new_dsp.h"
+    typedef dspframe_t portable_samplepair_t;
+#else
+    #include "dsp.h"
+#endif
 
 const unsigned short dspmodule_requiredAPIversion = 5;
 
 #if 0
-
-struct dly_s
-{
-    size_t maxqueuesamples;
-    size_t inptr, outptr;
-
-    int outxf, xfade, duration, feedback;
-    bool lp;
-    int lp0, lp1, lp2;
-
-    bool mod;
-    int modcur;
-
-    int *line;
-} typedef dly_t;
 
 static dly_t monodly = {0}, reverbdly[2] = {0}, stereodly = {0};
 
@@ -102,9 +92,13 @@ DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPMod
     }
     #endif
 
-    SX_Init();
-    room_type.value = preset;
-    room_type.changed = true;
+    #ifdef USE_NEW_DSP
+        if (dsp_init(preset)) return DSPModuleReturnCode_Stop;
+    #else
+        SX_Init();
+        room_type.value = preset;
+        room_type.changed = true;
+    #endif
 
     lapi->log(DSPLogLevel_Info, "preset index: %hhu", preset);
     opts->sysname = "dsphl1";
@@ -128,8 +122,12 @@ DSPModuleReturnCode dspmodule_process(const DSPLoaderAPI * restrict lapi, DSPMod
         buff[i].right = (inright ? inright[i] : 0) * SHRT_MAX;
     }
 
-    if (SX_RoomFX(buff, opts->duration))
-    { lapi->log(DSPLogLevel_Fatal, "SX_RoomFX error"); return DSPModuleReturnCode_Stop; }
+    #ifdef USE_NEW_DSP
+        dsp_process(buff, opts->duration);
+    #else
+        if (SX_RoomFX(buff, opts->duration))
+        { lapi->log(DSPLogLevel_Fatal, "SX_RoomFX error"); return DSPModuleReturnCode_Stop; }
+    #endif
 
     for (unsigned long i = 0; i < opts->duration; i++)
     {
