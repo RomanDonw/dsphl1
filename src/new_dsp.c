@@ -10,7 +10,7 @@
 
 struct dly_s
 {
-    short *line;
+    short *line, *line2;
     size_t length;
     size_t inoffset, outoffset;
 
@@ -87,7 +87,7 @@ static const sx_preset_t rgsxpre[] =
 { 0.0, 0.0, 0.001, 0.999, 0.0,   0.2,   0.8,      2.0,   0.05   }  // 28
 };
 
-static char dly_init(dly_t *dly, float delay);
+static char dly_init(dly_t *dly, float delay, bool initsecondline);
 static void dly_free(dly_t *dly);
 static void dly_moveptr(dly_t *dly);
 static char rvb_setupdly(dly_t *dly, float delay, int kmod);
@@ -136,7 +136,7 @@ char dsp_init(unsigned char preset)
     {
         float delay = MIN(sxdly_delay, MAX_MONO_DELAY);
         dlys.mono.duration = (size_t)(delay * idsp_dma_speed) << sxhires;
-        if (dlys.mono.duration && (ret = dly_init(&dlys.mono, MAX_MONO_DELAY))) goto errq_afterrvbdly2;
+        if (dlys.mono.duration && (ret = dly_init(&dlys.mono, MAX_MONO_DELAY, false))) goto errq_afterrvbdly2;
         // block if (dly->lpdelayline) ignored.
         // block dly->idelayinput ignored.
         //if (!dlys.mono.duration) dly_free(&dlys.mono); // maybe also remove it.
@@ -150,7 +150,7 @@ char dsp_init(unsigned char preset)
         float delay = MIN(sxste_delay, MAX_STEREO_DELAY);
         size_t duration = (size_t)(delay * idsp_dma_speed) << sxhires;
         dlys.stereo.duration = duration;
-        if (dlys.stereo.duration && (ret = dly_init(&dlys.stereo, MAX_STEREO_DELAY))) goto errq_aftermonodelay;
+        if (dlys.stereo.duration && (ret = dly_init(&dlys.stereo, MAX_STEREO_DELAY, true))) goto errq_aftermonodelay;
         // block dly->delaysamples != samples skipped.
         // dly->modcur = dly-mod = 0 ignored.
         // if (!dly->delaysamples) dly_free(...); ignored.
@@ -258,13 +258,15 @@ void dsp_process(dspframe_t *frames, size_t count)
 
     // DLY_DoStereoDelay
     {
-        if (dlys.stereo.line)
+        // maybe remove second check.
+        if (dlys.stereo.line && dlys.stereo.line2)
         {
             for (size_t i = 0; i < count; i++)
             {
                 if (dlys.stereo.mod && --dlys.stereo.modcur < 0) dlys.stereo.modcur = dlys.stereo.mod;
-                int delay = dlys.stereo.line[dlys.stereo.outoffset];
-                if (delay || frames[i].left || frames[i].right)
+                int delay1 = dlys.stereo.line[dlys.stereo.outoffset];
+                int delay2 = dlys.stereo.line2[dlys.stereo.outoffset];
+                if (delay1 || delay2 || frames[i].left || frames[i].right)
                 {
                     if ( dlys.stereo.mod && !dlys.stereo.xfade && !dlys.stereo.modcur)
                     {
@@ -275,16 +277,26 @@ void dsp_process(dspframe_t *frames, size_t count)
 
                     if (dlys.stereo.xfade)
                     {
-                        int samplexf = dlys.stereo.line[dlys.stereo.outxf] * (128 - dlys.stereo.xfade) >> 7;
-                        delay = samplexf + ((delay * dlys.stereo.xfade) >> 7);
+                        int samplexf1 = dlys.stereo.line[dlys.stereo.outxf] * (128 - dlys.stereo.xfade) >> 7;
+                        int samplexf2 = dlys.stereo.line2[dlys.stereo.outxf] * (128 - dlys.stereo.xfade) >> 7;
+
+                        delay1 = samplexf1 + ((delay1 * dlys.stereo.xfade) >> 7);
+                        delay2 = samplexf2 + ((delay2 * dlys.stereo.xfade) >> 7);
+
                         if (++dlys.stereo.outxf >= dlys.stereo.length) dlys.stereo.outxf = 0;
                         if (!(--dlys.stereo.xfade)) dlys.stereo.outoffset = dlys.stereo.outxf;
                     }
 
                     dlys.stereo.line[dlys.stereo.inoffset] = CLIP16(frames[i].left);
-                    frames[i].left = delay;
+                    dlys.stereo.line2[dlys.stereo.inoffset] = CLIP16(frames[i].right);
+                    frames[i].left = delay1;
+                    frames[i].right = delay2;
                 }
-                else dlys.stereo.line[dlys.stereo.inoffset] = 0;
+                else
+                {
+                    dlys.stereo.line[dlys.stereo.inoffset] = 0;
+                    dlys.stereo.line2[dlys.stereo.inoffset] = 0;
+                }
                 dly_moveptr(&dlys.stereo);
             }
         }
@@ -299,7 +311,7 @@ void dsp_quit(void)
     dly_free(dlys.reverb);
 }
 
-static char dly_init(dly_t *dly, float delay)
+static char dly_init(dly_t *dly, float delay, bool initsecondline)
 {
     free(dly->line);
 
@@ -308,6 +320,13 @@ static char dly_init(dly_t *dly, float delay)
         const size_t linesz = dly->length * sizeof(short);
         if (!(dly->line = malloc(linesz))) return 1;
         memset(dly->line, 0, linesz);
+
+        if (initsecondline)
+        {
+            if (!(dly->line2 = malloc(linesz))) { free(dly->line); return 1; }
+            memset(dly->line2, 0, linesz);
+        }
+        else dly->line2 = NULL;
     }
     dly->xfade = 0;
 
@@ -323,7 +342,11 @@ static char dly_init(dly_t *dly, float delay)
 }
 
 static void dly_free(dly_t *dly)
-{ if (dly->line) { free(dly->line); dly->line = NULL; } }
+{
+    if (dly->line)
+    { free(dly->line); dly->line = NULL; }
+    free(dly->line2); dly->line2 = NULL;
+}
 
 static void dly_moveptr(dly_t *dly)
 {
@@ -344,7 +367,7 @@ static char rvb_setupdly(dly_t *dly, float delay, int kmod)
     if (duration)
     {
         //dly->duration = duration;
-        char res = dly_init(dly, MAX_REVERB_DELAY);
+        char res = dly_init(dly, MAX_REVERB_DELAY, false);
         if (res) return res;
     }
 
