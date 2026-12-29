@@ -255,6 +255,40 @@ void dsp_process(dspframe_t *frames, size_t count)
             }
         }
     }
+
+    // DLY_DoStereoDelay
+    {
+        if (dlys.stereo.line)
+        {
+            for (size_t i = 0; i < count; i++)
+            {
+                if (dlys.stereo.mod && --dlys.stereo.modcur < 0) dlys.stereo.modcur = dlys.stereo.mod;
+                int delay = dlys.stereo.line[dlys.stereo.outoffset];
+                if (delay || frames[i].left || frames[i].right)
+                {
+                    if ( dlys.stereo.mod && !dlys.stereo.xfade && !dlys.stereo.modcur)
+                    {
+                        dlys.stereo.outxf = dlys.stereo.outoffset + ((RNDLONG(0, 255) * dlys.stereo.duration) >> 9);
+                        dlys.stereo.xfade = 128;
+                    }
+                    dlys.stereo.outxf %= dlys.stereo.length;
+
+                    if (dlys.stereo.xfade)
+                    {
+                        int samplexf = dlys.stereo.line[dlys.stereo.outxf] * (128 - dlys.stereo.xfade) >> 7;
+                        delay = samplexf + ((delay * dlys.stereo.xfade) >> 7);
+                        if (++dlys.stereo.outxf >= dlys.stereo.length) dlys.stereo.outxf = 0;
+                        if (!(--dlys.stereo.xfade)) dlys.stereo.outoffset = dlys.stereo.outxf;
+                    }
+
+                    dlys.stereo.line[dlys.stereo.inoffset] = CLIP16(frames[i].left);
+                    frames[i].left = delay;
+                }
+                else dlys.stereo.line[dlys.stereo.inoffset] = 0;
+                dly_moveptr(&dlys.stereo);
+            }
+        }
+    }
 }
 
 void dsp_quit(void)
