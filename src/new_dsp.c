@@ -175,6 +175,8 @@ char dsp_init(unsigned char preset)
 
 void dsp_process(dspframe_t *frames, size_t count)
 {
+    if (!count) return;
+
     // DoAMod
     if (sxmod_lowpass || sxmod_mod)
     {
@@ -216,6 +218,41 @@ void dsp_process(dspframe_t *frames, size_t count)
 
             frames[i].left = CLIP16(f.left);
             frames[i].right = CLIP16(f.right);
+        }
+    }
+
+    // DLY_DoDelay
+    {
+        //if (count)
+        if (dlys.mono.line)
+        {
+            for (size_t i = 0; i < count; i++)
+            {
+                short delay = dlys.mono.line[dlys.mono.outoffset];
+                if (delay || frames[i].left || frames[i].right)
+                {
+                    // short val = ...
+                    int val = CLIP16(((int)(frames[i].left + frames[i].right) >> 1) + ((int)(dlys.mono.feedback * delay) >> 8));
+                    if (dlys.mono.lp)
+                    {
+                        val = (dlys.mono.lp0 + dlys.mono.lp1 + val) / 3;
+                        dlys.mono.lp0 = dlys.mono.lp1;
+                        dlys.mono.lp1 = val;
+                    }
+
+                    dlys.mono.line[dlys.mono.inoffset] = (short)val;
+                    val >>= 2;
+
+                    frames[i].left = CLIP16(frames[i].left + val);
+                    frames[i].right = CLIP16(frames[i].right + val);
+                }
+                else
+                {
+                    dlys.mono.line[dlys.mono.inoffset] = 0;
+                    dlys.mono.lp0 = dlys.mono.lp1 = dlys.mono.lp2 = 0;
+                }
+                dly_moveptr(&dlys.mono);
+            }
         }
     }
 }
