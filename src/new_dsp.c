@@ -91,6 +91,7 @@ static char dly_init(dly_t *dly, float delay, bool initsecondline);
 static void dly_free(dly_t *dly);
 static void dly_moveptr(dly_t *dly);
 static char rvb_setupdly(dly_t *dly, float delay, int kmod);
+static int rvb_proconedly(dly_t *dly, int vlr, bool hassignal);
 
 static float sxmod_lowpass;
 static float sxmod_mod;
@@ -218,6 +219,23 @@ void dsp_process(dspframe_t *frames, size_t count)
 
             frames[i].left = CLIP16(f.left);
             frames[i].right = CLIP16(f.right);
+        }
+    }
+
+    // RVB_DoReverb
+    {
+        if (dlys.reverb[0].line)
+        {
+            for (size_t i = 0; i < count; i++)
+            {
+                int vlr = ((int)frames[i].left + (int)frames[i].right) >> 1;
+                int voutm = rvb_proconedly(dlys.reverb, vlr, frames[i].left || frames[i].right);
+                voutm += rvb_proconedly(dlys.reverb, vlr, frames[i].left || frames[i].right);
+                // if (dsp_coeff_table == 1.0f) voutm /= 6; // alpha
+                /*else*/voutm = (11 * voutm) >> 6;
+                frames[i].left = CLIP16((int)frames[i].left + voutm);
+                frames[i].right = CLIP16((int)frames[i].right + voutm);
+            }
         }
     }
 
@@ -385,4 +403,39 @@ static char rvb_setupdly(dly_t *dly, float delay, int kmod)
     #endif
 
     return 0;
+}
+
+static int rvb_proconedly(dly_t *dly, int vlr, bool hassignal)
+{
+    int ret;
+    if (--dly->modcur < 0) dly->modcur = dly->mod;
+    short delay = dly->line[dly->outoffset];
+    if (dly->xfade || delay || hassignal)
+    {
+        int val, valt;
+        if (!dly->mod)
+        {
+            dly->outxf = dly->outoffset + ((RNDLONG(0, 255) * delay) >> 9);
+            dly->outxf %= dly->length;
+            dly->xfade = REVERB_XFADE;
+        }
+        if (dly->xfade)
+        {
+            int samplexf = (dly->line[dly->outxf] * (REVERB_XFADE - dly->xfade)) / REVERB_XFADE;
+            delay = ((delay * dly->xfade) / REVERB_XFADE) + samplexf;
+            if (++dly->outxf >= dly->length) dly->outxf = 0;
+            if (!(--dly->xfade)) dly->outoffset = dly->outxf;
+        }
+
+        val = delay ? CLIP16(vlr + ((dly->feedback * delay) >> 8)) : vlr;
+        if (dly->lp) { valt = (dly->lp0 + val) >> 1; dly->lp0 = val; }
+        else valt = val;
+
+        ret = dly->line[dly->inoffset] = valt;
+    }
+    else
+    { ret = dly->line[dly->inoffset] = 0; dly->lp0 = 0; }
+
+    dly_moveptr(dly);
+    return ret;
 }
