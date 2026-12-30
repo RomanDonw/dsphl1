@@ -81,7 +81,7 @@ typedef struct dly_s
 	int	modcur;
 
 	// delay line
-	int	*lpdelayline;
+	int	*lpdelayline, *lpdelayline2;
 } dly_t;
 
 static const sx_preset_t rgsxpre[] =
@@ -259,11 +259,8 @@ Free memory allocated for DSP
 */
 static void DLY_Free( dly_t *dly )
 {
-	if( dly->lpdelayline )
-	{
-		free( dly->lpdelayline );
-		dly->lpdelayline = NULL;
-	}
+	free(dly->lpdelayline); dly->lpdelayline = NULL;
+	free(dly->lpdelayline2); dly->lpdelayline2 = NULL;
 }
 
 /*
@@ -289,13 +286,21 @@ DLY_Init
 Initialize dly
 ===========
 */
-static char DLY_Init( dly_t *cur, float delay )
+static char DLY_Init( dly_t *cur, float delay, bool initsecondline)
 {
 	DLY_Free( cur ); // free dly if it's allocated
 
 	cur->cdelaysamplesmax = ((int)(delay * idsp_dma_speed) << sxhires) + 1;
+
 	if (!(cur->lpdelayline = malloc(cur->cdelaysamplesmax * sizeof( int )))) return 1;
 	memset(cur->lpdelayline, 0, cur->cdelaysamplesmax * sizeof( int ));
+
+	if (initsecondline)
+	{
+		if (!(cur->lpdelayline2 = malloc(cur->cdelaysamplesmax * sizeof( int )))) { free(cur->lpdelayline); return 1; }
+		memset(cur->lpdelayline2, 0, cur->cdelaysamplesmax * sizeof( int ));
+	}
+
 	cur->xfade = 0;
 
 	// init modulation
@@ -357,7 +362,7 @@ static char DLY_CheckNewStereoDelayVal( void )
 		if( !dly->lpdelayline )
 		{
 			dly->delaysamples = samples;
-			char res = DLY_Init( dly, MAX_STEREO_DELAY );
+			char res = DLY_Init( dly, MAX_STEREO_DELAY, true);
 			if (res) return res;
 		}
 
@@ -394,15 +399,16 @@ static void DLY_DoStereoDelay( portable_samplepair_t *paint, int count )
 
 	for( ; count; count--, paint++ )
 	{
-		int delay;
+		int delay1, delay2;
 
 		if( dly->mod && --dly->modcur < 0 )
 			dly->modcur = dly->mod;
 
-		delay = dly->lpdelayline[dly->idelayoutput];
+		delay1 = dly->lpdelayline[dly->idelayoutput];
+		delay2 = dly->lpdelayline2[dly->idelayoutput];
 
 		// process only if crossfading, active left value or delayline
-		if( delay || paint->left || dly->xfade )
+		if( delay1 || delay2 || paint->left || paint->right || dly->xfade )
 		{
 			// set up new crossfade, if not crossfading, not modulating, but going to
 			if( !dly->xfade && !dly->modcur && dly->mod )
@@ -417,8 +423,10 @@ static void DLY_DoStereoDelay( portable_samplepair_t *paint, int count )
 			// modify delay, if crossfading
 			if( dly->xfade )
 			{
-				int samplexf = dly->lpdelayline[dly->idelayoutputxf] * (128 - dly->xfade) >> 7;
-				delay = samplexf + ((delay * dly->xfade) >> 7);
+				int samplexf1 = dly->lpdelayline[dly->idelayoutputxf] * (128 - dly->xfade) >> 7;
+				int samplexf2 = dly->lpdelayline2[dly->idelayoutputxf] * (128 - dly->xfade) >> 7;
+				delay1 = samplexf1 + ((delay1 * dly->xfade) >> 7);
+				delay2 = samplexf2 + ((delay2 * dly->xfade) >> 7);
 
 				if( ++dly->idelayoutputxf >= dly->cdelaysamplesmax )
 					dly->idelayoutputxf = 0;
@@ -429,14 +437,17 @@ static void DLY_DoStereoDelay( portable_samplepair_t *paint, int count )
 
 			// save left value to delay line
 			dly->lpdelayline[dly->idelayinput] = CLIP16( paint->left );
+			dly->lpdelayline2[dly->idelayinput] = CLIP16( paint->right );
 
 			// paint new delay value
-			paint->left = delay;
+			paint->left = delay1;
+			paint->right = delay2;
 		}
 		else
 		{
 			// clear delay line
 			dly->lpdelayline[dly->idelayinput] = 0;
+			dly->lpdelayline2[dly->idelayinput] = 0;
 		}
 
 		DLY_MovePointer( dly );
@@ -469,7 +480,7 @@ static char DLY_CheckNewDelayVal( void )
 			// init dly
 			if( !dly->lpdelayline )
 			{
-				char res = DLY_Init( dly, MAX_MONO_DELAY );
+				char res = DLY_Init( dly, MAX_MONO_DELAY, false);
 				if (res) return res;
 			}
 
@@ -560,7 +571,7 @@ static char RVB_SetUpDly( dly_t *dly, float delay, int kmod )
 	if( !dly->lpdelayline )
 	{
 		dly->delaysamples = samples;
-		char res = DLY_Init( dly, MAX_REVERB_DELAY );
+		char res = DLY_Init( dly, MAX_REVERB_DELAY, false);
 		if (res) return res;
 	}
 
