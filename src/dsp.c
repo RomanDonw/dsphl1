@@ -3,11 +3,11 @@
 
 	Copyright (C) 2009 Uncle Mike
 	Copyright (C) 2016-2024 Alibek Omarov
-	Copyright (C) 2026 RomanDonw
+	Copyright (C) 2026-2027 RomanDonw
 
 	Based on s_dsp.c from Xash3D FWGS (http://github.com/FWGS/xash3d-fwgs,
 		commit 42f29a9e5e8667ce8e6c6051f62c2e35fd67e323).
-	Modified by RomanDonw, 2026: adaptation for independent usage.
+	Modified by RomanDonw, 2026-2027: adaptation for independent usage.
 
 	This program is free software: you can redistribute it and/or modify
 	it under the terms of the GNU General Public License as published by
