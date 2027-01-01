@@ -3,6 +3,8 @@
 #include <limits.h>
 #include <getopt.h>
 #include <stdio.h>
+#include <time.h>
+#include <stdlib.h>
 
 #include "dsp.h"
 
@@ -101,6 +103,8 @@ DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPMod
         monodly.feedback = 255 * dspopts.dlyfeedback;
     }
     #endif
+
+    srand(time(NULL));
 
     SX_Init();
     room_type.value = preset;
