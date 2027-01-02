@@ -107,8 +107,7 @@ DSPModuleReturnCode dspmodule_startup(const DSPLoaderAPI * restrict lapi, DSPMod
     srand(time(NULL));
 
     SX_Init();
-    room_type.value = preset;
-    room_type.changed = true;
+    if (SX_SetPreset(preset)) { lapi->log(DSPLogLevel_Fatal, "failed DSP initialization"); return DSPModuleReturnCode_Stop; }
 
     lapi->log(DSPLogLevel_Info, "preset index: %hhu", preset);
     opts->sysname = "dsphl1";
@@ -132,8 +131,7 @@ DSPModuleReturnCode dspmodule_process(const DSPLoaderAPI * restrict lapi, DSPMod
         buff[i].right = (inright ? inright[i] : 0) * SHRT_MAX;
     }
 
-    if (SX_RoomFX(buff, opts->duration))
-    { lapi->log(DSPLogLevel_Fatal, "SX_RoomFX error"); return DSPModuleReturnCode_Stop; }
+    SX_RoomFX(buff, opts->duration);
 
     for (unsigned long i = 0; i < opts->duration; i++)
     {
