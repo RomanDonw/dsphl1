@@ -185,8 +185,6 @@ static int			rgsxlp[MAXLP];
 static inline void Cvar_DirectSetValue(convar_t *ptr, float value)
 { ptr->value = value; ptr->changed = true; }
 
-//static void SX_Profiling_f( void );
-
 /*
 ============
 SX_ReloadRoomFX
@@ -880,57 +878,3 @@ char SX_RoomFX( portable_samplepair_t *paint, int num_samples )
 
 	return 0;
 }
-
-/*
-===========
-SX_ClearState
-
-(xash dsp interface)
-===========
-*/
-void SX_ClearState( void )
-{
-	//Cvar_DirectSet( &room_type, "0" );
-	room_type.value = 0;
-	SX_ReloadRoomFX();
-}
-
-#if 0
-static void SX_Profiling_f( void )
-{
-	portable_samplepair_t	testbuffer[512];
-	float			oldroom = room_type
-	double			start, end;
-
-	for( int i = 0; i < ARRAYSIZE( testbuffer ); i++ )
-	{
-		testbuffer[i].left = COM_RandomLong( 0, 3000 );
-		testbuffer[i].right = COM_RandomLong( 0, 3000 );
-	}
-
-	if( Cmd_Argc() > 1 )
-	{
-		Cvar_DirectSetValue( &room_type, Q_atof( Cmd_Argv( 1 )));
-		SX_ReloadRoomFX();
-		SX_CheckPresets(); // we just need idsp_room immediately, for message below
-	}
-
-	Con_Printf( "Profiling 10000 calls to DSP. Sample count is 512, room_type is %i\n", idsp_room );
-
-	start = Platform_DoubleTime();
-	for( int calls = 10000; calls; calls-- )
-	{
-		SX_RoomFX( testbuffer, 512 );
-	}
-	end = Platform_DoubleTime();
-
-	Con_Printf( "----------\nTook %g seconds.\n", end - start );
-
-	if( Cmd_Argc() > 1 )
-	{
-		Cvar_DirectSetValue( &room_type, oldroom );
-		SX_ReloadRoomFX();
-		SX_CheckPresets();
-	}
-}
-#endif
