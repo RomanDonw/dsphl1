@@ -119,6 +119,7 @@ static const sx_preset_t rgsxpre[] =
 { 0.0, 0.0, 0.001, 0.999, 0.0,   0.2,   0.8,      2.0,   0.05   }  // 28
 };
 
+#if 0
 // 0x0045dca8 enginegl.exe
 // SHA256: 42383d32cd712e59ee2c1bd78b7ba48814e680e7026c4223e730111f34a60d66
 static const sx_preset_t rgsxpre_hlalpha052[] =
@@ -155,15 +156,20 @@ static const sx_preset_t rgsxpre_hlalpha052[] =
 { 0.0, 0.0, 0.0,   0.0,   1.0,   0.009, 0.999,    2.0,   0.04   }, // 27
 { 0.0, 0.0, 0.001, 0.999, 0.0,   0.2,   0.8,      2.0,   0.05   }, // 28
 };
+#endif 
 
 static const sx_preset_t *ptable = rgsxpre;
 
-convar_t room_type = {0, false};
+struct convar_s
+{
+    float value;
+    bool changed;
+} typedef convar_t;
 
-convar_t room_off = {0, false}, dsp_coeff_table = {0, false}, roomwater_type = {14, false}, hisound = {2, false};
-convar_t sxmod_mod = {0, false}, sxmod_lowpass = {0, false};
-convar_t sxste_delay = {0, false}, sxrvb_lp = {1, false}, sxrvb_feedback = {0, false}, sxrvb_size = {0, false};
-convar_t sxdly_lp = {1, false}, sxdly_feedback = {0.2, false}, sxdly_delay = {0.8, false};
+static convar_t room_type = {0, false}, dsp_coeff_table = {0, false}, roomwater_type = {14, false}, hisound = {2, false};
+static convar_t sxmod_mod = {0, false}, sxmod_lowpass = {0, false};
+static convar_t sxste_delay = {0, false}, sxrvb_lp = {1, false}, sxrvb_feedback = {0, false}, sxrvb_size = {0, false};
+static convar_t sxdly_lp = {1, false}, sxdly_feedback = {0.2, false}, sxdly_delay = {0.8, false};
 
 static int			idsp_dma_speed;
 static int			idsp_room;
@@ -184,8 +190,6 @@ static int			rgsxlp[MAXLP];
 
 static inline void Cvar_DirectSetValue(convar_t *ptr, float value)
 { ptr->value = value; ptr->changed = true; }
-
-//static void SX_Profiling_f( void );
 
 /*
 ============
@@ -228,7 +232,6 @@ void SX_Init( void )
 	sxmod1cur = sxmod1 = 350 * ( idsp_dma_speed / 11025 );
 	sxmod2cur = sxmod2 = 450 * ( idsp_dma_speed / 11025 );
 
-	room_off.changed = true;
 	dsp_coeff_table.changed = true;
 
 	roomwater_type.changed = true;
@@ -804,62 +807,39 @@ static void RVB_DoAMod( portable_samplepair_t *paint, int count )
 	}
 }
 
-static char SX_CheckPresets( void )
+char SX_SetPreset(int preset)
 {
-	if( dsp_coeff_table.changed)
-	{
-		switch( (int)dsp_coeff_table.value )
-		{
-		case 0: // release
-			ptable = rgsxpre;
-			break;
-		case 1: // alpha
-			ptable = rgsxpre_hlalpha052;
-			break;
-		default:
-			ptable = rgsxpre;
-			break;
-		}
+	idsp_room = bound(0, preset, MAX_ROOM_TYPES);
 
-		SX_ReloadRoomFX();
-		room_typeprev = -1;
-		dsp_coeff_table.changed = false;
-	}
-
-	idsp_room = /*cl.local.waterlevel > 2 ? roomwater_type.value :*/ room_type.value;
-
-	// don't pass invalid presets
-	idsp_room = bound( 0, idsp_room, MAX_ROOM_TYPES );
-
-	if( hisound.changed)
+	/*
+	if (hisound.changed)
 	{
 		sxhires = bound(0, (int)hisound.value, 3);
 		hisound.changed = false;
 	}
+	*/
 
-	if( idsp_room == room_typeprev && idsp_room == 0 )
-		return 0;
+	if (idsp_room == room_typeprev && !idsp_room) return 0;
 
-	if( idsp_room != room_typeprev )
+	if (idsp_room != room_typeprev)
 	{
 		const sx_preset_t *cur = &ptable[idsp_room];
+		room_typeprev = idsp_room;
 
-		Cvar_DirectSetValue( &sxmod_lowpass, cur->room_lp );
-		Cvar_DirectSetValue( &sxmod_mod, cur->room_mod );
-		Cvar_DirectSetValue( &sxrvb_size, cur->room_size );
-		Cvar_DirectSetValue( &sxrvb_feedback, cur->room_refl );
-		Cvar_DirectSetValue( &sxrvb_lp, cur->room_rvblp );
-		Cvar_DirectSetValue( &sxdly_delay, cur->room_delay );
-		Cvar_DirectSetValue( &sxdly_feedback, cur->room_feedback );
-		Cvar_DirectSetValue( &sxdly_lp, cur->room_dlylp );
-		Cvar_DirectSetValue( &sxste_delay, cur->room_left );
+		Cvar_DirectSetValue(&sxmod_lowpass, cur->room_lp);
+		Cvar_DirectSetValue(&sxmod_mod, cur->room_mod);
+		Cvar_DirectSetValue(&sxrvb_size, cur->room_size);
+		Cvar_DirectSetValue(&sxrvb_feedback, cur->room_refl);
+		Cvar_DirectSetValue(&sxrvb_lp, cur->room_rvblp);
+		Cvar_DirectSetValue(&sxdly_delay, cur->room_delay);
+		Cvar_DirectSetValue(&sxdly_feedback, cur->room_feedback);
+		Cvar_DirectSetValue(&sxdly_lp, cur->room_dlylp);
+		Cvar_DirectSetValue(&sxste_delay, cur->room_left);
 	}
 
-	room_typeprev = idsp_room;
-
-	char res = RVB_CheckNewReverbVal( );
+	char res = RVB_CheckNewReverbVal();
 	if (res) return res;
-	if (res = DLY_CheckNewDelayVal( )) return res;
+	if (res = DLY_CheckNewDelayVal()) return res;
 	if (res = DLY_CheckNewStereoDelayVal()) return res;
 
 	sxrvb_size.changed = false;
@@ -869,79 +849,12 @@ static char SX_CheckPresets( void )
 	return 0;
 }
 
-/*
-===========
-SX_RoomFX
-
-(xash dsp interface)
-===========
-*/
-
-char SX_RoomFX( portable_samplepair_t *paint, int num_samples )
+void SX_RoomFX(portable_samplepair_t *paint, int num_samples)
 {
-	if( room_off.value || !num_samples ) return 0;
+	if (!num_samples) return;
 
-	char res = SX_CheckPresets();
-	if (res) return res;
-
-	RVB_DoAMod( paint, num_samples );
-	RVB_DoReverb( paint, num_samples );
-	DLY_DoDelay( paint, num_samples );
-	DLY_DoStereoDelay( paint, num_samples );
-
-	return 0;
+	RVB_DoAMod(paint, num_samples);
+	RVB_DoReverb(paint, num_samples);
+	DLY_DoDelay(paint, num_samples);
+	DLY_DoStereoDelay(paint, num_samples);
 }
-
-/*
-===========
-SX_ClearState
-
-(xash dsp interface)
-===========
-*/
-void SX_ClearState( void )
-{
-	//Cvar_DirectSet( &room_type, "0" );
-	room_type.value = 0;
-	SX_ReloadRoomFX();
-}
-
-#if 0
-static void SX_Profiling_f( void )
-{
-	portable_samplepair_t	testbuffer[512];
-	float			oldroom = room_type
-	double			start, end;
-
-	for( int i = 0; i < ARRAYSIZE( testbuffer ); i++ )
-	{
-		testbuffer[i].left = COM_RandomLong( 0, 3000 );
-		testbuffer[i].right = COM_RandomLong( 0, 3000 );
-	}
-
-	if( Cmd_Argc() > 1 )
-	{
-		Cvar_DirectSetValue( &room_type, Q_atof( Cmd_Argv( 1 )));
-		SX_ReloadRoomFX();
-		SX_CheckPresets(); // we just need idsp_room immediately, for message below
-	}
-
-	Con_Printf( "Profiling 10000 calls to DSP. Sample count is 512, room_type is %i\n", idsp_room );
-
-	start = Platform_DoubleTime();
-	for( int calls = 10000; calls; calls-- )
-	{
-		SX_RoomFX( testbuffer, 512 );
-	}
-	end = Platform_DoubleTime();
-
-	Con_Printf( "----------\nTook %g seconds.\n", end - start );
-
-	if( Cmd_Argc() > 1 )
-	{
-		Cvar_DirectSetValue( &room_type, oldroom );
-		SX_ReloadRoomFX();
-		SX_CheckPresets();
-	}
-}
-#endif
